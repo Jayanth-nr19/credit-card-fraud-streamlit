@@ -80,7 +80,8 @@ st.markdown("""
 # Application heading
 
 st.title("💳 Credit Card Fraud Detection")
-st.subheader("Machine Learning Analytics Dashboard")
+st.subheader("Machine Learning Research Dashboard")
+st.markdown("Compare fraud detection algorithms on the 2013 and 2023 credit card datasets. Explore independent test performance, validation-based model selection and the trade-off between missed fraud and false alerts.")
 
 st.caption(
     "University of Hertfordshire | "
@@ -111,6 +112,12 @@ if results.empty:
     st.stop()
 
 
+# Project overview
+summary_cols = st.columns(3)
+summary_cols[0].metric("Datasets", results["Dataset"].nunique())
+summary_cols[1].metric("Evaluated configurations", len(results))
+summary_cols[2].metric("Saved notebook figures", len(SAVED_FIGURES))
+
 # Dataset and model selection
 
 st.markdown("### Dashboard Controls")
@@ -125,10 +132,12 @@ dataset_results = results[
     results["Dataset"].astype(str) == dataset
 ].copy()
 
-model = model_col.selectbox(
-    "Select Machine Learning Model",
-    dataset_results["Model"].unique()
-)
+research_selected = dataset_results[dataset_results["Selected"].astype(str).str.lower().eq("true")]
+options = dataset_results["Model"].unique().tolist()
+default_model = research_selected.iloc[0]["Model"] if not research_selected.empty else options[0]
+model = model_col.selectbox("Select Machine Learning Model", options,
+                            index=options.index(default_model), key=f"model_{dataset}")
+st.caption(f"Research-selected model: {default_model}" if not research_selected.empty else "No research selection flag available.")
 
 selected = dataset_results[
     dataset_results["Model"] == model
@@ -141,15 +150,11 @@ def filter_results(filename, model_only=False):
 
     df = load_csv(filename)
 
-    if "Dataset" in df.columns:
-
-        df = df[
-            df["Dataset"].astype(str) == dataset
-        ]
-
-    if model_only and "Model" in df.columns:
-
-        df = df[df["Model"] == model]
+    if "Dataset" not in df.columns or (model_only and "Model" not in df.columns):
+        return pd.DataFrame()
+    df = df[df["Dataset"].astype(str).str.strip() == str(dataset).strip()]
+    if model_only:
+        df = df[df["Model"].astype(str).str.strip() == str(model).strip()]
 
     return df
 
@@ -202,6 +207,30 @@ tabs = st.tabs([
 ])
 
 
+def animated_bars(labels, values, colors, horizontal=False, title="", percent=True):
+    labels = list(labels)
+    values = [float(v) for v in values]
+    def trace(n):
+        shown = [v if i < n else None for i, v in enumerate(values)]
+        return go.Bar(x=shown if horizontal else labels,
+                      y=labels if horizontal else shown,
+                      orientation="h" if horizontal else "v",
+                      marker_color=colors, text=[f"{v:.2%}" if percent and v is not None else (f"{v:.3f}" if v is not None else "") for v in shown],
+                      textposition="auto", hovertemplate="%{y}: %{x:.4f}<extra></extra>" if horizontal else "%{x}: %{y:.4f}<extra></extra>")
+    fig = go.Figure(data=[trace(len(values))], frames=[go.Frame(name=str(i), data=[trace(i)]) for i in range(len(values)+1)])
+    axis = dict(range=[0, 1.08], tickformat=".0%") if percent else dict(rangemode="tozero")
+    fig.update_layout(title=title, height=max(450, len(labels)*33) if horizontal else 420,
+                      margin=dict(t=85,b=45), showlegend=False,
+                      updatemenus=[dict(type="buttons", direction="left", x=0, y=1.18,
+                        buttons=[dict(label="▶ Play / replay", method="animate", args=[None, dict(fromcurrent=False, frame=dict(duration=180,redraw=True),transition=dict(duration=0),mode="immediate")]),
+                                 dict(label="Pause", method="animate", args=[[None],dict(mode="immediate",frame=dict(duration=0,redraw=False),transition=dict(duration=0))])])])
+    if horizontal:
+        fig.update_xaxes(**axis); fig.update_yaxes(categoryorder="array",categoryarray=labels,autorange="reversed")
+    else:
+        fig.update_yaxes(**axis); fig.update_xaxes(categoryorder="array",categoryarray=labels)
+    return fig
+
+
 # 1. Model performance
 
 with tabs[0]:
@@ -219,20 +248,10 @@ with tabs[0]:
         ]
     })
 
-    fig = px.bar(
-        performance,
-        x="Metric",
-        y="Score",
-        color="Metric",
-        text_auto=".3f"
-    )
-
-    fig.update_layout(
-        showlegend=False,
-        yaxis_range=[0, 1.08]
-    )
-
-    st.plotly_chart(fig)
+    fig = animated_bars(performance["Metric"], performance["Score"], ["#2563eb", "#0891b2", "#059669", "#7c3aed", "#d97706", "#db2777"][:len(performance)])
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption("Play reveals the saved test scores one at a time; it does not represent training progress.")
+    st.markdown("**Interpretation:** Precision measures the proportion of fraud alerts that are correct; recall measures the proportion of actual fraud detected. Average precision summarises precision-recall performance and is especially useful for imbalanced data.")
 
     st.subheader("Complete Evaluation Results")
 
@@ -274,6 +293,7 @@ with tabs[1]:
 
     st.plotly_chart(fig)
 
+    st.caption("False positives are legitimate transactions flagged as fraud; false negatives are missed fraudulent transactions.")
     a, b, c, d = st.columns(4)
 
     a.metric("True Negatives", int(selected["TN"]))
@@ -446,26 +466,13 @@ with tabs[5]:
         "Other Models"
     )
 
-    fig = px.bar(
-        comparison,
-        x=metric,
-        y="Model",
-        color="Selection",
-        orientation="h",
-        text_auto=".3f",
-        color_discrete_map={
-            "Selected Model": "#2563eb",
-            "Other Models": "#94a3b8"
-        }
-    )
-
-    fig.update_layout(
-        height=max(450, len(comparison) * 32)
-    )
-
-    fig.update_yaxes(autorange="reversed")
-
-    st.plotly_chart(fig)
+    best_score = comparison[metric].max()
+    leaders = comparison.loc[comparison[metric].eq(best_score), "Model"].tolist()
+    st.caption(f"Highest saved test {metric}: {', '.join(leaders)} ({best_score:.2%}). This is a descriptive test comparison, not a new model selection.")
+    colors = ["#059669" if m in leaders else "#2563eb" if m == model else "#94a3b8" for m in comparison["Model"]]
+    fig = animated_bars(comparison["Model"], comparison[metric], colors, horizontal=True, title=f"Model comparison — {metric}")
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption("Green: highest saved test score. Blue: current selection if not highest. Grey: other models.")
 
     st.dataframe(
         comparison.drop(columns="Selection"),
@@ -495,7 +502,13 @@ with tabs[6]:
     quality = filter_results("data_quality.csv")
 
     if not quality.empty:
-
+        q = quality.iloc[0]
+        if {"Rows", "Fraud", "Legitimate"}.issubset(q.index):
+            a,b,c = st.columns(3)
+            a.metric("Raw transactions", f"{int(q['Rows']):,}")
+            b.metric("Fraud transactions", f"{int(q['Fraud']):,}")
+            c.metric("Fraud prevalence", f"{q['Fraud']/q['Rows']:.3%}")
+            st.plotly_chart(px.pie(names=["Legitimate", "Fraud"], values=[q["Legitimate"],q["Fraud"]],hole=.5,title="Raw dataset class distribution"),use_container_width=True)
         st.dataframe(
             quality,
             hide_index=True
@@ -570,6 +583,9 @@ with tabs[7]:
 # Application footer
 
 st.divider()
+with st.expander("About this project"):
+    st.write("Academic comparison of credit card fraud classifiers using saved research results. Models are selected using validation average precision, not test performance. This dashboard is not a live fraud detection service.")
+    st.markdown("[View project source on GitHub](https://github.com/Jayanth-nr19/credit-card-fraud-streamlit)")
 
 st.caption(
     "Credit Card Fraud Detection Using Machine Learning"
