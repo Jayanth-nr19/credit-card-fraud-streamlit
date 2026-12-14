@@ -1,0 +1,3 @@
+Dataset,Raw rows,Duplicates removed,Conflicts removed,Clean rows,Fraud,Fraud %,Negative amounts
+2013,284807,9144,0,275663,473,0.171586,0
+2023,568630,1,0,568629,284314,49.999912,0

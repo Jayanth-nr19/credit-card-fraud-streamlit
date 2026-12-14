@@ -191,7 +191,7 @@ with tabs[0]:
     st.subheader("Complete Evaluation Results")
 
     st.dataframe(
-        selected.to_frame("Value"),
+        selected.astype(str).to_frame("Value"),
         use_container_width=True
     )
 
@@ -286,10 +286,11 @@ with tabs[2]:
 
     else:
 
-        st.info(
-            "Individual ROC and PR curve data "
-            "has not been exported."
-        )
+        st.info("Individual curve coordinates are not saved in the notebook. The original dataset-wide curves are shown below.")
+        for suffix in ["roc_curves", "precision_recall_curves"]:
+            path = OUT / "figures" / f"{dataset}_{suffix}.png"
+            if path.exists():
+                st.image(str(path))
 
 
 # 4. Threshold analysis
@@ -319,7 +320,10 @@ with tabs[3]:
 
     else:
 
-        st.info("No threshold comparison available.")
+        st.info("Individual threshold comparison data was not saved in the notebook output.")
+        path = OUT / "figures" / f"{dataset}_threshold_comparison.png"
+        if path.exists():
+            st.image(str(path))
 
 
 # 5. Hyperparameter optimisation
@@ -464,7 +468,7 @@ with tabs[6]:
             "amount",
             "correlation",
             "feature_distribution",
-            "feature_boxplot"
+            "feature_boxplot", "target_correlations"
         ]
 
         if dataset in name and any(
@@ -519,6 +523,18 @@ with tabs[7]:
                 "available for this selection."
             )
 
+
+# Saved research figures, clearly labelled by scope
+with tabs[7]:
+    st.subheader("Saved research figures")
+    for suffix in ["permutation_importance", "score_distribution", "reliability", "cost_threshold", "bootstrap_intervals", "threshold_optimisation", "tuning_impact", "cv_comparison", "inference_time", "performance_cost", "training_time", "error_comparison", "model_comparison", "confusion_matrices"]:
+        specific = suffix in {"permutation_importance", "score_distribution", "reliability", "cost_threshold", "bootstrap_intervals", "threshold_optimisation"}
+        if specific and str(selected.get("Selected", "False")).lower() != "true":
+            continue
+        path = OUT / "figures" / f"{dataset}_{suffix}.png"
+        if path.exists():
+            with st.expander(suffix.replace("_", " ").title() + (" — selected research model" if specific else " — dataset comparison")):
+                st.image(str(path))
 
 # Application footer
 

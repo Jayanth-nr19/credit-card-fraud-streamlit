@@ -1,0 +1,13 @@
+Dataset,Model,Before tuning,After tuning,AP change
+2013,AdaBoost,0.73689,0.69118,-0.04571
+2013,Balanced Logistic,0.67022,0.67118,0.00095
+2013,Random Forest,0.83684,0.81291,-0.02393
+2013,Hist Gradient Boosting,0.6941,0.71953,0.02543
+2013,XGBoost,0.84661,0.83882,-0.00779
+2013,LightGBM,0.83046,0.80335,-0.0271
+2023,AdaBoost,0.99352,0.9921,-0.00142
+2023,Balanced Logistic,0.99443,0.99443,1e-05
+2023,Random Forest,0.9999,0.99993,3e-05
+2023,Hist Gradient Boosting,0.99937,0.99974,0.00037
+2023,XGBoost,0.99988,0.99981,-7e-05
+2023,LightGBM,0.99975,0.99966,-9e-05
