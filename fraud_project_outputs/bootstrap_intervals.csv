@@ -1,0 +1,7 @@
+Dataset,Model,Metric,Estimate,Lower 95%,Upper 95%
+2013,XGBoost,Precision,0.8961,0.82712,0.95714
+2013,XGBoost,Recall,0.73404,0.6383,0.81915
+2013,XGBoost,F1 Score,0.80702,0.7421,0.86671
+2023,Tuned Random Forest,Precision,0.99845,0.99815,0.99877
+2023,Tuned Random Forest,Recall,0.99872,0.99842,0.999
+2023,Tuned Random Forest,F1 Score,0.99858,0.99836,0.99882

@@ -1,0 +1,25 @@
+Dataset,Model,Feature,Importance,Std
+2013,XGBoost,V4,0.04287,0.00467
+2013,XGBoost,V14,0.02825,0.01036
+2013,XGBoost,V12,0.01231,0.00329
+2013,XGBoost,V3,0.00834,0.00213
+2013,XGBoost,V8,0.00628,0.00201
+2013,XGBoost,V11,0.00585,0.00268
+2013,XGBoost,V10,0.00547,0.00602
+2013,XGBoost,Amount,0.00543,0.00076
+2013,XGBoost,V7,0.00478,0.00122
+2013,XGBoost,V20,0.00469,0.0003
+2013,XGBoost,V24,0.00385,0.00114
+2013,XGBoost,V1,0.0032,0.00147
+2023,Tuned Random Forest,V14,0.00226,3e-05
+2023,Tuned Random Forest,V4,0.00184,0.00027
+2023,Tuned Random Forest,V12,0.00054,5e-05
+2023,Tuned Random Forest,V3,0.0002,8e-05
+2023,Tuned Random Forest,V17,0.00014,2e-05
+2023,Tuned Random Forest,V11,0.00013,1e-05
+2023,Tuned Random Forest,V10,9e-05,0.0
+2023,Tuned Random Forest,V8,7e-05,1e-05
+2023,Tuned Random Forest,V24,5e-05,1e-05
+2023,Tuned Random Forest,V5,4e-05,1e-05
+2023,Tuned Random Forest,V2,3e-05,0.0
+2023,Tuned Random Forest,V7,3e-05,0.0

@@ -1,0 +1,13 @@
+Dataset,Model,Best CV AP,Search rows,Search fraud,Search seconds,Refit seconds,Best parameters
+2013,AdaBoost,0.700143,20000,57,52.6023,43.008544,"{""model__n_estimators"": 50, ""model__learning_r..."
+2013,Balanced Logistic,0.653802,20000,57,11.359632,1.779646,"{""model__C"": 0.1}"
+2013,Random Forest,0.778077,20000,57,35.57728,116.023227,"{""model__n_estimators"": 80, ""model__min_sample..."
+2013,Hist Gradient Boosting,0.715968,20000,57,3.284405,2.236305,"{""model__min_samples_leaf"": 40, ""model__max_le..."
+2013,XGBoost,0.770754,20000,57,3.55821,2.528373,"{""model__subsample"": 0.8, ""model__n_estimators..."
+2013,LightGBM,0.781997,20000,57,3.559315,4.963239,"{""model__num_leaves"": 15, ""model__n_estimators..."
+2023,AdaBoost,0.991693,20000,10000,51.301556,44.038431,"{""model__n_estimators"": 50, ""model__learning_r..."
+2023,Balanced Logistic,0.994308,20000,10000,10.086426,1.823674,"{""model__C"": 10.0}"
+2023,Random Forest,0.999346,20000,10000,92.158495,65.288094,"{""model__n_estimators"": 80, ""model__min_sample..."
+2023,Hist Gradient Boosting,0.999504,20000,10000,5.808962,3.907171,"{""model__min_samples_leaf"": 40, ""model__max_le..."
+2023,XGBoost,0.999499,20000,10000,4.307743,2.757699,"{""model__subsample"": 0.8, ""model__n_estimators..."
+2023,LightGBM,0.999698,20000,10000,7.077144,2.698314,"{""model__num_leaves"": 31, ""model__n_estimators..."
