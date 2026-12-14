@@ -113,9 +113,10 @@ if results.empty:
 
 # Dataset and model selection
 
-st.sidebar.header("Dashboard Controls")
+st.markdown("### Dashboard Controls")
+left, dataset_col, model_col, right = st.columns([1, 2, 3, 1])
 
-dataset = st.sidebar.selectbox(
+dataset = dataset_col.selectbox(
     "Select Dataset",
     results["Dataset"].astype(str).unique()
 )
@@ -124,7 +125,7 @@ dataset_results = results[
     results["Dataset"].astype(str) == dataset
 ].copy()
 
-model = st.sidebar.radio(
+model = model_col.selectbox(
     "Select Machine Learning Model",
     dataset_results["Model"].unique()
 )
@@ -541,28 +542,17 @@ with tabs[7]:
             "Validation Results"
     }
 
+    available = {}
     for filename, title in files.items():
+        df = filter_results(filename, model_only=True)
+        if not df.empty and {"Dataset", "Model"}.issubset(df.columns):
+            available[title] = df
 
-        st.subheader(title)
-
-        df = filter_results(
-            filename,
-            model_only=True
-        )
-
-        if not df.empty and "Model" in df.columns:
-
-            st.dataframe(
-                df,
-                hide_index=True
-            )
-
-        else:
-
-            st.info(
-                "Model-specific results are not "
-                "available for this selection."
-            )
+    if available:
+        analysis = st.selectbox("Select additional analysis", list(available))
+        st.dataframe(available[analysis], hide_index=True, use_container_width=True)
+    else:
+        st.caption("No additional model-specific tables were saved for this selection.")
 
 
 # Saved research figures, clearly labelled by scope
