@@ -19,6 +19,47 @@ st.set_page_config(
 BASE = Path(__file__).resolve().parent
 OUT = BASE / "fraud_project_outputs"
 
+# Read saved PNG outputs without executing notebook code.
+import json
+import base64
+import re
+
+@st.cache_data
+def notebook_figures(folder):
+    candidates = sorted(Path(folder).glob("*.ipynb"))
+    candidates.sort(key=lambda p: ("credit_card_fraud_detection_using_machine_learning" not in p.name.lower(), p.name))
+    for notebook in candidates:
+        try:
+            cells = json.loads(notebook.read_text(encoding="utf-8"))["cells"]
+            figures = {}
+            for cell in cells:
+                source = "".join(cell.get("source", []))
+                suffixes = re.findall(r"save_plot\(fig, f['\"]\{name\}_([a-zA-Z0-9_]+)['\"]\)", source)
+                images = [o["data"]["image/png"] for o in cell.get("outputs", []) if "image/png" in o.get("data", {})]
+                if not suffixes or len(images) != 2 * len(suffixes):
+                    continue
+                for year, offset in [("2013", 0), ("2023", len(suffixes))]:
+                    for i, suffix in enumerate(suffixes):
+                        figures[f"{year}_{suffix}"] = base64.b64decode("".join(images[offset+i]))
+            if len(figures) == 46:
+                return figures, notebook.name
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return {}, None
+
+SAVED_FIGURES, NOTEBOOK_NAME = notebook_figures(str(BASE))
+
+def show_figure(stem):
+    path = OUT / "figures" / f"{stem}.png"
+    if path.exists():
+        st.image(str(path))
+    elif stem in SAVED_FIGURES:
+        st.image(SAVED_FIGURES[stem])
+    else:
+        st.caption(f"Saved plot unavailable: {stem}")
+
+
+
 
 # Dashboard styling
 
@@ -117,6 +158,10 @@ def filter_results(filename, model_only=False):
 st.header(f"{model} — {dataset}")
 
 st.caption("Independent test dataset evaluation")
+if NOTEBOOK_NAME:
+    st.caption(f"Saved plots loaded from {NOTEBOOK_NAME} ({len(SAVED_FIGURES)} images)")
+else:
+    st.warning("No matching executed notebook with all 46 saved plots was found in the repository root.")
 
 
 # Performance metric cards
@@ -288,9 +333,7 @@ with tabs[2]:
 
         st.info("Individual curve coordinates are not saved in the notebook. The original dataset-wide curves are shown below.")
         for suffix in ["roc_curves", "precision_recall_curves"]:
-            path = OUT / "figures" / f"{dataset}_{suffix}.png"
-            if path.exists():
-                st.image(str(path))
+            show_figure(f"{dataset}_{suffix}")
 
 
 # 4. Threshold analysis
@@ -321,9 +364,7 @@ with tabs[3]:
     else:
 
         st.info("Individual threshold comparison data was not saved in the notebook output.")
-        path = OUT / "figures" / f"{dataset}_threshold_comparison.png"
-        if path.exists():
-            st.image(str(path))
+        show_figure(f"{dataset}_threshold_comparison")
 
 
 # 5. Hyperparameter optimisation
@@ -459,9 +500,9 @@ with tabs[6]:
             hide_index=True
         )
 
-    for path in sorted(OUT.rglob("*.png")):
+    for stem in sorted(set(SAVED_FIGURES) | {p.stem for p in OUT.rglob("*.png")}):
 
-        name = path.stem.lower()
+        name = stem.lower()
 
         eda_terms = [
             "class_distribution",
@@ -476,10 +517,10 @@ with tabs[6]:
         ):
 
             st.subheader(
-                path.stem.replace("_", " ").title()
+                stem.replace("_", " ").title()
             )
 
-            st.image(str(path))
+            show_figure(stem)
 
 
 # 8. Additional model analysis
@@ -532,9 +573,9 @@ with tabs[7]:
         if specific and str(selected.get("Selected", "False")).lower() != "true":
             continue
         path = OUT / "figures" / f"{dataset}_{suffix}.png"
-        if path.exists():
+        if path.exists() or f"{dataset}_{suffix}" in SAVED_FIGURES:
             with st.expander(suffix.replace("_", " ").title() + (" — selected research model" if specific else " — dataset comparison")):
-                st.image(str(path))
+                show_figure(f"{dataset}_{suffix}")
 
 # Application footer
 
