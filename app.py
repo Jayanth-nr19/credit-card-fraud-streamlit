@@ -47,7 +47,7 @@ st.caption(
 
 BASE_DIR = Path(__file__).resolve().parent
 
-NOTEBOOK_PATH = BASE_DIR / "research.ipynb"
+NOTEBOOK_PATH = BASE_DIR / "Credit_Card_Fraud_Detection_Using_Machine_Learning.ipynb"
 
 if not NOTEBOOK_PATH.exists():
     st.error("Research notebook not found.")
