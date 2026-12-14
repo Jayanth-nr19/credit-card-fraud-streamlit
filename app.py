@@ -1,13 +1,13 @@
 
+import json
+import base64
 from pathlib import Path
 
-import joblib
-import numpy as np
-import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 
-# Application configuration
+# 1. Application configuration
 
 st.set_page_config(
     page_title="Credit Card Fraud Detection",
@@ -15,236 +15,285 @@ st.set_page_config(
     layout="wide"
 )
 
+
+# 2. Dashboard styling
+
+st.markdown("""
+<style>
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+}
+h1 {
+    color: #2563eb;
+}
+</style>
+""", unsafe_allow_html=True)
+
+
+# 3. Application heading
+
+st.title("💳 Credit Card Fraud Detection")
+
+st.subheader("Machine Learning Research Dashboard")
+
+st.caption(
+    "University of Hertfordshire | "
+    "MSc Data Science | Group 29"
+)
+
+
+# 4. Load the executed notebook
+
 BASE_DIR = Path(__file__).resolve().parent
 
+NOTEBOOK_PATH = BASE_DIR / "research.ipynb"
 
-# Load trained model
-
-@st.cache_resource
-def load_model(dataset):
-    path = BASE_DIR / "models" / f"fraud_model_{dataset}.joblib"
-    return joblib.load(path)
+if not NOTEBOOK_PATH.exists():
+    st.error("Research notebook not found.")
+    st.stop()
 
 
-# Application heading
+@st.cache_data
+def load_notebook(path, modified_time):
+    with open(path, encoding="utf-8") as file:
+        return json.load(file)
 
-st.title("💳 Credit Card Fraud Detection System")
 
-st.markdown(
-    "Machine Learning-Based Financial Fraud Detection "
-    "and Risk Analysis"
-)
-
-st.caption(
-    "University of Hertfordshire | MSc Data Science | Group 29"
+notebook = load_notebook(
+    NOTEBOOK_PATH,
+    NOTEBOOK_PATH.stat().st_mtime
 )
 
 
-# Sidebar
+def get_text(value):
+    if isinstance(value, list):
+        return "".join(value)
 
-st.sidebar.header("Model Configuration")
+    return str(value)
 
-dataset = st.sidebar.selectbox(
-    "Select dataset",
-    ["2013", "2023"]
+
+# 5. Organise research sections
+
+sections = {"Project Overview": []}
+
+current_section = "Project Overview"
+
+for cell in notebook["cells"]:
+
+    source = get_text(cell.get("source", ""))
+
+    if cell["cell_type"] == "markdown":
+
+        lines = source.strip().splitlines()
+
+        if lines and lines[0].startswith("## "):
+
+            heading = lines[0][3:].strip()
+
+            if heading.startswith("20."):
+                break
+
+            current_section = heading
+
+            sections.setdefault(
+                current_section,
+                []
+            )
+
+    sections[current_section].append(cell)
+
+
+# 6. Sidebar navigation
+
+st.sidebar.title("Research Navigation")
+
+selected_section = st.sidebar.radio(
+    "Select research section",
+    list(sections.keys())
 )
 
-bundle = load_model(dataset)
+st.sidebar.divider()
 
-model = bundle["model"]
-features = bundle["features"]
-threshold = bundle["threshold"]
-
-st.sidebar.success(
-    f"Selected model: {bundle['model_name']}"
+show_code = st.sidebar.checkbox(
+    "Show Python source code",
+    value=False
 )
 
-st.sidebar.write(
-    f"Decision threshold: {threshold:.5f}"
+show_outputs = st.sidebar.checkbox(
+    "Show execution results",
+    value=True
 )
 
-st.sidebar.write(
-    f"Required features: {len(features)}"
+st.sidebar.divider()
+
+st.sidebar.info(
+    "Credit Card Fraud Detection\n\n"
+    "Interactive Machine Learning Research Dashboard"
 )
 
 
-# Display model performance
+# 7. Research summary
 
-st.header("Model Performance")
+research_cells = [
+    cell
+    for cells in sections.values()
+    for cell in cells
+]
 
-metrics = pd.read_csv(
-    BASE_DIR / "selected_model_summary.csv",
-    dtype={"Dataset": str}
+code_cells = [
+    cell
+    for cell in research_cells
+    if cell["cell_type"] == "code"
+]
+
+plot_count = sum(
+    any(
+        key.startswith("image/")
+        for key in output.get("data", {})
+    )
+    for cell in code_cells
+    for output in cell.get("outputs", [])
 )
 
-row = metrics.loc[
-    metrics["Dataset"].eq(dataset)
-].iloc[0]
-
-c1, c2, c3, c4, c5 = st.columns(5)
-
-c1.metric("Precision", f"{row['Precision']:.2%}")
-c2.metric("Recall", f"{row['Recall']:.2%}")
-c3.metric("F1 Score", f"{row['F1 Score']:.2%}")
-c4.metric("ROC-AUC", f"{row['ROC-AUC']:.2%}")
-c5.metric(
-    "Average Precision",
-    f"{row['Average Precision']:.2%}"
+output_count = sum(
+    len(cell.get("outputs", []))
+    for cell in code_cells
 )
+
+c1, c2, c3, c4 = st.columns(4)
+
+c1.metric("Research Sections", len(sections))
+c2.metric("Code Cells", len(code_cells))
+c3.metric("Saved Plots", plot_count)
+c4.metric("Saved Outputs", output_count)
 
 st.divider()
 
 
-# Transaction upload
+# 8. Display research content
 
-st.header("Transaction Fraud Prediction")
+for cell in sections[selected_section]:
 
-uploaded_file = st.file_uploader(
-    "Upload your transaction CSV file",
-    type=["csv"]
-)
+    source = get_text(cell.get("source", ""))
 
-with st.expander("Required input features"):
-    st.write(features)
+    if cell["cell_type"] == "markdown":
 
-st.info(
-    "Upload a CSV matching the selected model's feature schema. "
-    "Use only approved, anonymised transaction data."
-)
+        st.markdown(source)
 
+    elif cell["cell_type"] == "code":
 
-if uploaded_file is not None:
+        if show_code:
 
-    try:
-        df = pd.read_csv(uploaded_file)
+            with st.expander("View Python Implementation"):
 
-        st.subheader("Uploaded Transactions")
-
-        st.dataframe(
-            df.head(10),
-            use_container_width=True
-        )
-
-        st.write(f"Total transactions: {len(df):,}")
-
-        missing = [
-            feature
-            for feature in features
-            if feature not in df.columns
-        ]
-
-        if missing:
-            st.error(f"Missing required features: {missing}")
-            st.stop()
-
-        if df.empty:
-            st.error("The uploaded CSV contains no transactions.")
-            st.stop()
-
-        X = df[features].apply(
-            pd.to_numeric,
-            errors="coerce"
-        )
-
-        X = X.replace(
-            [np.inf, -np.inf],
-            np.nan
-        )
-
-        if X.isna().all(axis=1).any():
-            st.error(
-                "One or more transactions contain no usable features."
-            )
-            st.stop()
-
-        if st.button(
-            "Detect Fraud",
-            type="primary",
-            use_container_width=True
-        ):
-
-            with st.spinner("Analysing transactions..."):
-
-                scores = model.predict_proba(X)[:, 1]
-
-                predictions = (
-                    scores >= threshold
-                ).astype(int)
-
-                results = pd.DataFrame({
-                    "Transaction": np.arange(1, len(df) + 1),
-                    "Fraud Score": scores,
-                    "Predicted Class": predictions,
-                    "Decision": np.where(
-                        predictions == 1,
-                        "Flag for review",
-                        "Not flagged"
-                    )
-                })
-
-            # Prediction summary
-
-            st.header("Fraud Detection Results")
-
-            total = len(results)
-            fraud = int(predictions.sum())
-            legitimate = total - fraud
-
-            a, b, c, d = st.columns(4)
-
-            a.metric("Total Transactions", f"{total:,}")
-            b.metric("Not Flagged", f"{legitimate:,}")
-            c.metric("Flagged Transactions", f"{fraud:,}")
-            d.metric("Alert Rate", f"{fraud / total:.2%}")
-
-            if fraud > 0:
-                st.warning(
-                    f"{fraud} transactions flagged for review."
+                st.code(
+                    source,
+                    language="python"
                 )
-            else:
-                st.success("No transactions were flagged.")
 
-            # Prediction distribution
+        if not show_outputs:
+            continue
 
-            st.subheader("Prediction Distribution")
+        for output in cell.get("outputs", []):
 
-            chart_data = pd.DataFrame({
-                "Transactions": [legitimate, fraud]
-            }, index=[
-                "Not flagged",
-                "Flag for review"
-            ])
+            output_type = output.get("output_type")
 
-            st.bar_chart(chart_data)
+            # Display printed results
 
-            # Prediction results
+            if output_type == "stream":
 
-            st.subheader("Detailed Prediction Results")
+                st.text(
+                    get_text(output.get("text", ""))
+                )
 
-            st.dataframe(
-                results,
-                use_container_width=True
-            )
+            # Display plots and result tables
 
-            # Download predictions
+            elif output_type in [
+                "display_data",
+                "execute_result"
+            ]:
 
-            st.download_button(
-                label="Download Prediction Results",
-                data=results.to_csv(index=False),
-                file_name=f"fraud_predictions_{dataset}.csv",
-                mime="text/csv"
-            )
+                data = output.get("data", {})
 
-    except Exception as error:
-        st.error(f"Unable to process transactions: {error}")
+                if "image/png" in data:
+
+                    image = base64.b64decode(
+                        get_text(data["image/png"])
+                    )
+
+                    st.image(
+                        image,
+                        use_container_width=True
+                    )
+
+                elif "image/jpeg" in data:
+
+                    image = base64.b64decode(
+                        get_text(data["image/jpeg"])
+                    )
+
+                    st.image(
+                        image,
+                        use_container_width=True
+                    )
+
+                elif "image/svg+xml" in data:
+
+                    st.image(
+                        get_text(data["image/svg+xml"])
+                    )
+
+                elif "text/html" in data:
+
+                    components.html(
+                        get_text(data["text/html"]),
+                        height=450,
+                        scrolling=True
+                    )
+
+                elif "text/markdown" in data:
+
+                    st.markdown(
+                        get_text(data["text/markdown"])
+                    )
+
+                elif "text/plain" in data:
+
+                    st.text(
+                        get_text(data["text/plain"])
+                    )
+
+                else:
+
+                    st.caption(
+                        "Unsupported notebook output format."
+                    )
+
+            # Display original execution errors
+
+            elif output_type == "error":
+
+                st.warning(
+                    "An execution error was recorded "
+                    "in the original notebook."
+                )
+
+                st.code(
+                    get_text(output.get("evalue", ""))
+                )
 
 
-# Footer
+# 9. Dashboard footer
 
 st.divider()
 
 st.caption(
-    "Academic research prototype. Model predictions are "
-    "review recommendations, not confirmed fraud decisions. "
-    "Fraud scores are not necessarily calibrated probabilities."
+    "University of Hertfordshire | Group 29 | "
+    "Credit Card Fraud Detection Using Machine Learning"
+)
+
+st.caption(
+    "This dashboard presents saved academic research "
+    "results and is not a production banking system."
 )
