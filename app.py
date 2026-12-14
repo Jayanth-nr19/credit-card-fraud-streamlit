@@ -1,13 +1,14 @@
 
-import json
-import base64
 from pathlib import Path
 
+import pandas as pd
+import numpy as np
 import streamlit as st
-import streamlit.components.v1 as components
+import plotly.express as px
+import plotly.graph_objects as go
 
 
-# 1. Application configuration
+# Application configuration
 
 st.set_page_config(
     page_title="Credit Card Fraud Detection",
@@ -15,27 +16,30 @@ st.set_page_config(
     layout="wide"
 )
 
+BASE = Path(__file__).resolve().parent
+OUT = BASE / "fraud_project_outputs"
 
-# 2. Dashboard styling
+
+# Dashboard styling
 
 st.markdown("""
 <style>
 .block-container {
     padding-top: 2rem;
-    padding-bottom: 2rem;
 }
-h1 {
-    color: #2563eb;
+[data-testid="stMetric"] {
+    border: 1px solid #80808044;
+    border-radius: 12px;
+    padding: 15px;
 }
 </style>
 """, unsafe_allow_html=True)
 
 
-# 3. Application heading
+# Application heading
 
 st.title("💳 Credit Card Fraud Detection")
-
-st.subheader("Machine Learning Research Dashboard")
+st.subheader("Machine Learning Analytics Dashboard")
 
 st.caption(
     "University of Hertfordshire | "
@@ -43,257 +47,489 @@ st.caption(
 )
 
 
-# 4. Load the executed notebook
+# Load saved research results
 
-BASE_DIR = Path(__file__).resolve().parent
+def load_csv(filename):
 
-NOTEBOOK_PATH = BASE_DIR / "Credit_Card_Fraud_Detection_Using_Machine_Learning.ipynb"
+    path = OUT / filename
 
-if not NOTEBOOK_PATH.exists():
-    st.error("Research notebook not found.")
+    if not path.exists():
+        return pd.DataFrame()
+
+    try:
+        return pd.read_csv(path)
+
+    except pd.errors.EmptyDataError:
+        return pd.DataFrame()
+
+
+results = load_csv("test_model_metrics.csv")
+
+if results.empty:
+    st.error("Model evaluation results not found.")
     st.stop()
 
 
-@st.cache_data
-def load_notebook(path, modified_time):
-    with open(path, encoding="utf-8") as file:
-        return json.load(file)
+# Dataset and model selection
 
+st.sidebar.header("Dashboard Controls")
 
-notebook = load_notebook(
-    NOTEBOOK_PATH,
-    NOTEBOOK_PATH.stat().st_mtime
+dataset = st.sidebar.selectbox(
+    "Select Dataset",
+    results["Dataset"].astype(str).unique()
 )
 
+dataset_results = results[
+    results["Dataset"].astype(str) == dataset
+].copy()
 
-def get_text(value):
-    if isinstance(value, list):
-        return "".join(value)
+model = st.sidebar.radio(
+    "Select Machine Learning Model",
+    dataset_results["Model"].unique()
+)
 
-    return str(value)
+selected = dataset_results[
+    dataset_results["Model"] == model
+].iloc[0]
 
 
-# 5. Organise research sections
+# Filter saved results
 
-sections = {"Project Overview": []}
+def filter_results(filename, model_only=False):
 
-current_section = "Project Overview"
+    df = load_csv(filename)
 
-for cell in notebook["cells"]:
+    if "Dataset" in df.columns:
 
-    source = get_text(cell.get("source", ""))
+        df = df[
+            df["Dataset"].astype(str) == dataset
+        ]
 
-    if cell["cell_type"] == "markdown":
+    if model_only and "Model" in df.columns:
 
-        lines = source.strip().splitlines()
+        df = df[df["Model"] == model]
 
-        if lines and lines[0].startswith("## "):
+    return df
 
-            heading = lines[0][3:].strip()
 
-            if heading.startswith("20."):
-                break
+# Selected model heading
 
-            current_section = heading
+st.header(f"{model} — {dataset}")
 
-            sections.setdefault(
-                current_section,
-                []
+st.caption("Independent test dataset evaluation")
+
+
+# Performance metric cards
+
+metrics = [
+    "Accuracy",
+    "Precision",
+    "Recall",
+    "F1 Score",
+    "ROC-AUC",
+    "Average Precision"
+]
+
+columns = st.columns(3)
+
+for i, metric in enumerate(metrics):
+
+    if metric in selected.index:
+
+        columns[i % 3].metric(
+            metric,
+            f"{selected[metric]:.2%}"
+        )
+
+
+# Dashboard tabs
+
+tabs = st.tabs([
+    "Model Performance",
+    "Confusion Matrix",
+    "ROC & PR Curves",
+    "Threshold Analysis",
+    "Hyperparameters",
+    "Model Comparison",
+    "Dataset & EDA",
+    "Additional Analysis"
+])
+
+
+# 1. Model performance
+
+with tabs[0]:
+
+    st.subheader("Classification Performance")
+
+    performance = pd.DataFrame({
+        "Metric": [
+            m for m in metrics
+            if m in selected.index
+        ],
+        "Score": [
+            selected[m] for m in metrics
+            if m in selected.index
+        ]
+    })
+
+    fig = px.bar(
+        performance,
+        x="Metric",
+        y="Score",
+        color="Metric",
+        text_auto=".3f"
+    )
+
+    fig.update_layout(
+        showlegend=False,
+        yaxis_range=[0, 1.08]
+    )
+
+    st.plotly_chart(fig)
+
+    st.subheader("Complete Evaluation Results")
+
+    st.dataframe(
+        selected.to_frame("Value"),
+        use_container_width=True
+    )
+
+    st.download_button(
+        "Download Model Results",
+        selected.to_frame().T.to_csv(index=False),
+        file_name=f"{dataset}_{model}_results.csv"
+    )
+
+
+# 2. Confusion matrix
+
+with tabs[1]:
+
+    st.subheader(f"{model} — Confusion Matrix")
+
+    matrix = [
+        [selected["TN"], selected["FP"]],
+        [selected["FN"], selected["TP"]]
+    ]
+
+    fig = px.imshow(
+        matrix,
+        x=["Legitimate", "Fraud"],
+        y=["Legitimate", "Fraud"],
+        text_auto=True,
+        color_continuous_scale="Blues",
+        labels={
+            "x": "Predicted Class",
+            "y": "Actual Class",
+            "color": "Transactions"
+        }
+    )
+
+    st.plotly_chart(fig)
+
+    a, b, c, d = st.columns(4)
+
+    a.metric("True Negatives", int(selected["TN"]))
+    b.metric("False Positives", int(selected["FP"]))
+    c.metric("False Negatives", int(selected["FN"]))
+    d.metric("True Positives", int(selected["TP"]))
+
+
+# 3. ROC and Precision-Recall curves
+
+with tabs[2]:
+
+    curves = filter_results(
+        "dashboard_curves.csv",
+        model_only=True
+    )
+
+    if not curves.empty:
+
+        roc = curves[curves["Curve"] == "ROC"]
+
+        fig = px.line(
+            roc,
+            x="X",
+            y="Y",
+            title=f"{model} — ROC Curve",
+            labels={
+                "X": "False Positive Rate",
+                "Y": "True Positive Rate"
+            }
+        )
+
+        fig.add_shape(
+            type="line",
+            x0=0, y0=0,
+            x1=1, y1=1,
+            line=dict(dash="dash", color="gray")
+        )
+
+        st.plotly_chart(fig)
+
+        pr = curves[curves["Curve"] == "PR"]
+
+        fig = px.line(
+            pr,
+            x="X",
+            y="Y",
+            title=f"{model} — Precision-Recall Curve",
+            labels={
+                "X": "Recall",
+                "Y": "Precision"
+            }
+        )
+
+        st.plotly_chart(fig)
+
+    else:
+
+        st.info(
+            "Individual ROC and PR curve data "
+            "has not been exported."
+        )
+
+
+# 4. Threshold analysis
+
+with tabs[3]:
+
+    st.subheader("Classification Threshold")
+
+    if "Threshold" in selected.index:
+
+        st.metric(
+            "Optimised Threshold",
+            f"{selected['Threshold']:.4f}"
+        )
+
+    thresholds = filter_results(
+        "threshold_comparison.csv",
+        model_only=True
+    )
+
+    if not thresholds.empty:
+
+        st.dataframe(
+            thresholds,
+            hide_index=True
+        )
+
+    else:
+
+        st.info("No threshold comparison available.")
+
+
+# 5. Hyperparameter optimisation
+
+with tabs[4]:
+
+    st.subheader("Hyperparameter Optimisation")
+
+    base_model = model.removeprefix("Tuned ")
+
+    tuning = filter_results(
+        "best_hyperparameters.csv"
+    )
+
+    if "Model" in tuning.columns:
+
+        tuning = tuning[
+            tuning["Model"] == base_model
+        ]
+
+    if not tuning.empty:
+
+        st.caption(
+            "Tuning results for the corresponding "
+            "base algorithm."
+        )
+
+        st.dataframe(
+            tuning,
+            hide_index=True
+        )
+
+    else:
+
+        st.info(
+            "Hyperparameter tuning results are "
+            "not available for this algorithm."
+        )
+
+    cv = filter_results(
+        "hyperparameter_search.csv"
+    )
+
+    if "Model" in cv.columns:
+
+        cv = cv[cv["Model"] == base_model]
+
+    if not cv.empty:
+
+        st.subheader("Cross-Validation Results")
+        st.dataframe(cv, hide_index=True)
+
+
+# 6. Model comparison
+
+with tabs[5]:
+
+    st.subheader("Compare All Models")
+
+    available_metrics = [
+        m for m in metrics
+        if m in dataset_results.columns
+    ]
+
+    metric = st.selectbox(
+        "Select Comparison Metric",
+        available_metrics
+    )
+
+    comparison = dataset_results.sort_values(
+        metric,
+        ascending=False
+    ).copy()
+
+    comparison["Selection"] = np.where(
+        comparison["Model"] == model,
+        "Selected Model",
+        "Other Models"
+    )
+
+    fig = px.bar(
+        comparison,
+        x=metric,
+        y="Model",
+        color="Selection",
+        orientation="h",
+        text_auto=".3f",
+        color_discrete_map={
+            "Selected Model": "#2563eb",
+            "Other Models": "#94a3b8"
+        }
+    )
+
+    fig.update_layout(
+        height=max(450, len(comparison) * 32)
+    )
+
+    fig.update_yaxes(autorange="reversed")
+
+    st.plotly_chart(fig)
+
+    st.dataframe(
+        comparison.drop(columns="Selection"),
+        hide_index=True,
+        use_container_width=True
+    )
+
+    if "Training Seconds" in comparison.columns:
+
+        fig = px.bar(
+            comparison,
+            x="Model",
+            y="Training Seconds",
+            color="Selection",
+            title="Model Training Time"
+        )
+
+        st.plotly_chart(fig)
+
+
+# 7. Dataset and exploratory data analysis
+
+with tabs[6]:
+
+    st.subheader(f"{dataset} — Dataset Analysis")
+
+    quality = filter_results("data_quality.csv")
+
+    if not quality.empty:
+
+        st.dataframe(
+            quality,
+            hide_index=True
+        )
+
+    for path in sorted(OUT.rglob("*.png")):
+
+        name = path.stem.lower()
+
+        eda_terms = [
+            "class_distribution",
+            "amount",
+            "correlation",
+            "feature_distribution",
+            "feature_boxplot"
+        ]
+
+        if dataset in name and any(
+            term in name for term in eda_terms
+        ):
+
+            st.subheader(
+                path.stem.replace("_", " ").title()
             )
 
-    sections[current_section].append(cell)
+            st.image(str(path))
 
 
-# 6. Sidebar navigation
+# 8. Additional model analysis
 
-st.sidebar.title("Research Navigation")
+with tabs[7]:
 
-selected_section = st.sidebar.radio(
-    "Select research section",
-    list(sections.keys())
-)
+    files = {
+        "feature_importance.csv":
+            "Feature Importance",
 
-st.sidebar.divider()
+        "cost_sensitivity.csv":
+            "Financial Cost Analysis",
 
-show_code = st.sidebar.checkbox(
-    "Show Python source code",
-    value=False
-)
+        "bootstrap_intervals.csv":
+            "Confidence Intervals",
 
-show_outputs = st.sidebar.checkbox(
-    "Show execution results",
-    value=True
-)
+        "validation_scores.csv":
+            "Validation Results"
+    }
 
-st.sidebar.divider()
+    for filename, title in files.items():
 
-st.sidebar.info(
-    "Credit Card Fraud Detection\n\n"
-    "Interactive Machine Learning Research Dashboard"
-)
+        st.subheader(title)
 
+        df = filter_results(
+            filename,
+            model_only=True
+        )
 
-# 7. Research summary
+        if not df.empty and "Model" in df.columns:
 
-research_cells = [
-    cell
-    for cells in sections.values()
-    for cell in cells
-]
+            st.dataframe(
+                df,
+                hide_index=True
+            )
 
-code_cells = [
-    cell
-    for cell in research_cells
-    if cell["cell_type"] == "code"
-]
+        else:
 
-plot_count = sum(
-    any(
-        key.startswith("image/")
-        for key in output.get("data", {})
-    )
-    for cell in code_cells
-    for output in cell.get("outputs", [])
-)
-
-output_count = sum(
-    len(cell.get("outputs", []))
-    for cell in code_cells
-)
-
-c1, c2, c3, c4 = st.columns(4)
-
-c1.metric("Research Sections", len(sections))
-c2.metric("Code Cells", len(code_cells))
-c3.metric("Saved Plots", plot_count)
-c4.metric("Saved Outputs", output_count)
-
-st.divider()
+            st.info(
+                "Model-specific results are not "
+                "available for this selection."
+            )
 
 
-# 8. Display research content
-
-for cell in sections[selected_section]:
-
-    source = get_text(cell.get("source", ""))
-
-    if cell["cell_type"] == "markdown":
-
-        st.markdown(source)
-
-    elif cell["cell_type"] == "code":
-
-        if show_code:
-
-            with st.expander("View Python Implementation"):
-
-                st.code(
-                    source,
-                    language="python"
-                )
-
-        if not show_outputs:
-            continue
-
-        for output in cell.get("outputs", []):
-
-            output_type = output.get("output_type")
-
-            # Display printed results
-
-            if output_type == "stream":
-
-                st.text(
-                    get_text(output.get("text", ""))
-                )
-
-            # Display plots and result tables
-
-            elif output_type in [
-                "display_data",
-                "execute_result"
-            ]:
-
-                data = output.get("data", {})
-
-                if "image/png" in data:
-
-                    image = base64.b64decode(
-                        get_text(data["image/png"])
-                    )
-
-                    st.image(
-                        image,
-                        use_container_width=True
-                    )
-
-                elif "image/jpeg" in data:
-
-                    image = base64.b64decode(
-                        get_text(data["image/jpeg"])
-                    )
-
-                    st.image(
-                        image,
-                        use_container_width=True
-                    )
-
-                elif "image/svg+xml" in data:
-
-                    st.image(
-                        get_text(data["image/svg+xml"])
-                    )
-
-                elif "text/html" in data:
-
-                    components.html(
-                        get_text(data["text/html"]),
-                        height=450,
-                        scrolling=True
-                    )
-
-                elif "text/markdown" in data:
-
-                    st.markdown(
-                        get_text(data["text/markdown"])
-                    )
-
-                elif "text/plain" in data:
-
-                    st.text(
-                        get_text(data["text/plain"])
-                    )
-
-                else:
-
-                    st.caption(
-                        "Unsupported notebook output format."
-                    )
-
-            # Display original execution errors
-
-            elif output_type == "error":
-
-                st.warning(
-                    "An execution error was recorded "
-                    "in the original notebook."
-                )
-
-                st.code(
-                    get_text(output.get("evalue", ""))
-                )
-
-
-# 9. Dashboard footer
+# Application footer
 
 st.divider()
 
 st.caption(
-    "University of Hertfordshire | Group 29 | "
     "Credit Card Fraud Detection Using Machine Learning"
+    " | Academic Research Dashboard | Group 29"
 )
 
 st.caption(
-    "This dashboard presents saved academic research "
-    "results and is not a production banking system."
+    "Displays saved experimental results. "
+    "No live model training or prediction is performed."
 )
