@@ -1,1 +1,2 @@
-Upload app.py, requirements.txt and the entire fraud_project_outputs folder to the repository root. Saved notebook tables are rounded as displayed; individual ROC/PR coordinates and threshold comparison CSV are not embedded in the notebook. Run the updated notebook export cells in the original live runtime to obtain full precision CSVs and individual curves. No model files required.
+this is streamlit web application link
+https://credit-card-fraud-app-kbcuaq8zgzrjcfe3eju8zb.streamlit.app/
